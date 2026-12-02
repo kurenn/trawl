@@ -309,22 +309,9 @@ pub fn list_source_folders(remote: &str, args: &ListSourceArgs) -> Result<Vec<Fo
 // 4. resolve_source_name
 // ---------------------------------------------------------------------------
 
-/// Serde shape for `rclone lsjson --stat` (single-entry array or object).
-/// rclone v1.74 --stat returns the directory entry itself as a JSON array
-/// with one element. We reuse LsJsonEntry.
-#[derive(Deserialize)]
-struct LsStatEntry {
-    #[serde(rename = "Name")]
-    name: String,
-}
-
 /// Best-effort human display name for a source root. Never errors.
-///
-/// Returns an EMPTY string when the name can't be resolved — note that for a
-/// `root_folder_id` remote, rclone's `--stat` reports an empty Name for the
-/// root itself (the folder has no name *within* the remote), so this commonly
-/// can't determine the pasted folder's own name. Callers treat "" as "unknown"
-/// and fall back to a sensible label (e.g. the destination folder name).
+/// Returns an EMPTY string when the name can't be resolved; callers treat ""
+/// as "unknown" and fall back to a placeholder label.
 pub fn resolve_source_name(remote: &str, kind: SourceKind, source_id: Option<&str>) -> String {
     match kind {
         SourceKind::SharedWithMe => "Shared with me".to_string(),
@@ -333,33 +320,62 @@ pub fn resolve_source_name(remote: &str, kind: SourceKind, source_id: Option<&st
             if !is_valid_drive_id(id) {
                 return String::new();
             }
-            let fs = format!("{},root_folder_id={}:", remote, id);
-            let result = Command::new(rclone_bin())
-                .args(["lsjson", &fs, "--stat", "--no-modtime"])
-                .output();
-
-            if let Ok(out) = result {
-                if out.status.success() {
-                    let stdout = String::from_utf8_lossy(&out.stdout);
-                    // `--stat` may return either a single object or a 1-element
-                    // array depending on rclone version — try both.
-                    if let Ok(e) = serde_json::from_str::<LsStatEntry>(&stdout) {
-                        if !e.name.is_empty() {
-                            return e.name;
-                        }
-                    }
-                    if let Ok(mut v) = serde_json::from_str::<Vec<LsStatEntry>>(&stdout) {
-                        if let Some(e) = v.pop() {
-                            if !e.name.is_empty() {
-                                return e.name;
-                            }
-                        }
-                    }
-                }
-            }
-            String::new()
+            drive_folder_name(remote, id).unwrap_or_default()
         }
     }
+}
+
+/// The folder's own name, from the Drive API (`files.get`). rclone can't give
+/// us this: `lsjson --stat` on a `root_folder_id` remote reports the root with
+/// an empty Name. We borrow the OAuth token rclone keeps in its config.
+fn drive_folder_name(remote: &str, id: &str) -> Option<String> {
+    #[derive(Deserialize)]
+    struct File {
+        name: String,
+    }
+    let url = format!(
+        "https://www.googleapis.com/drive/v3/files/{id}?fields=name&supportsAllDrives=true"
+    );
+    let mut refreshed = false;
+    for attempt in 0..5 {
+        let token = drive_access_token(remote)?;
+        match ureq::get(&url)
+            .set("Authorization", &format!("Bearer {token}"))
+            .timeout(Duration::from_secs(15))
+            .call()
+        {
+            Ok(resp) => {
+                return resp.into_json::<File>().ok().map(|f| f.name).filter(|n| !n.is_empty())
+            }
+            // Expired token: any rclone API call refreshes it and saves it back.
+            Err(ureq::Error::Status(401, _)) if !refreshed => {
+                refreshed = true;
+                let _ = Command::new(rclone_bin()).args(["about", &format!("{remote}:")]).output();
+            }
+            // Rate limited (rclone's shared client hits this often) or a Google
+            // hiccup: back off and retry. Any other 403 is a real "no access".
+            Err(ureq::Error::Status(code, resp)) => {
+                let retry = code == 429
+                    || code >= 500
+                    || (code == 403
+                        && resp.into_string().unwrap_or_default().to_lowercase().contains("ratelimitexceeded"));
+                if !retry {
+                    return None;
+                }
+                std::thread::sleep(Duration::from_secs(1 << attempt));
+            }
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+/// `access_token` from the remote's `token` entry in rclone's config.
+fn drive_access_token(remote: &str) -> Option<String> {
+    let out = Command::new(rclone_bin()).args(["config", "dump"]).output().ok()?;
+    let config: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+    let token: serde_json::Value = serde_json::from_str(config[remote]["token"].as_str()?).ok()?;
+    token["access_token"].as_str().map(str::to_string)
 }
 
 // ---------------------------------------------------------------------------
@@ -1170,6 +1186,16 @@ fn format_bytes(bytes: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Live: `TRAWL_DRIVE_ID=<folder id> cargo test -p trawl-core -- --ignored drive_name`
+    #[test]
+    #[ignore]
+    fn drive_name_resolves_live() {
+        let id = std::env::var("TRAWL_DRIVE_ID").expect("set TRAWL_DRIVE_ID");
+        let name = resolve_source_name("gdrive", SourceKind::FolderId, Some(&id));
+        assert!(!name.is_empty());
+        println!("{name}");
+    }
 
     #[test]
     fn runaway_component_flags_a_folder_loop() {
