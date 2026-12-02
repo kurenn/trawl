@@ -129,7 +129,7 @@ export default function Settings() {
         <div className="row">
           <span style={col}>
             <span>Google Drive</span>
-            <span style={sub}>{signedIn ? "Signed in" : "Not signed in"}</span>
+            <span style={sub}>{signedIn ? "Signed in" : (connection.error ?? "Not signed in")}</span>
           </span>
           {!signedIn && (
             <button type="button" className="lnk" onClick={t.connect}>Sign in</button>

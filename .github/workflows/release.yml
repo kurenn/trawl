@@ -117,9 +117,25 @@ jobs:
         shell: bash
         run: scripts/fetch-rclone.sh ${{ matrix.triple }}
 
+      # A release without Trawl's Google client would fall back to rclone's
+      # retiring shared one, so refuse to build without it.
+      - name: Check Google OAuth client secrets
+        shell: bash
+        env:
+          ID: ${{ secrets.TRAWL_GOOGLE_CLIENT_ID }}
+          SECRET: ${{ secrets.TRAWL_GOOGLE_CLIENT_SECRET }}
+        run: |
+          if [ -z "$ID" ] || [ -z "$SECRET" ]; then
+            echo "::error::Set the TRAWL_GOOGLE_CLIENT_ID and TRAWL_GOOGLE_CLIENT_SECRET repo secrets."
+            exit 1
+          fi
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Trawl's own Google OAuth client, compiled in (GOOGLE_CLIENT in rclone.rs).
+          TRAWL_GOOGLE_CLIENT_ID: ${{ secrets.TRAWL_GOOGLE_CLIENT_ID }}
+          TRAWL_GOOGLE_CLIENT_SECRET: ${{ secrets.TRAWL_GOOGLE_CLIENT_SECRET }}
           # Sign the updater artifacts + emit latest.json so the in-app updater
           # can verify and install new versions. Keys live in repo secrets.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

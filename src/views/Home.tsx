@@ -56,7 +56,7 @@ function PlainRow({ f }: { f: FolderRow }) {
 }
 
 export default function Home() {
-  const { isEmpty, headline, subline, folders, checkAll, pasteError, settings, update, installUpdate } = useTrawl();
+  const { isEmpty, headline, subline, folders, checkAll, pasteError, settings, update, installUpdate, connection, connect } = useTrawl();
   const err = pasteError && <p className="err" role="alert">{pasteError}</p>;
 
   if (isEmpty) {
@@ -101,6 +101,12 @@ export default function Home() {
           </p>
         )}
         {update.phase === "downloading" && <p className="quiet" style={{ fontSize: 16 }}>Installing Trawl {update.version}…</p>}
+        {connection.phase === "disconnected" && connection.error && (
+          <p className="quiet" style={{ fontSize: 16 }}>
+            {connection.error} ·{" "}
+            <button type="button" className="lnk quiet" onClick={connect}>Sign in</button>
+          </p>
+        )}
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
