@@ -15,7 +15,7 @@ A small desktop app that copies Google Drive and pCloud folders to your computer
 ![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%20v2%20·%20Rust%20·%20React-18181b)
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-18181b?logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/kurito)
 
-[**Download**](https://github.com/kurenn/trawl/releases/latest) &nbsp;·&nbsp; [**Quick start**](#quick-start) &nbsp;·&nbsp; [**Website**](https://kurenn.github.io/trawl/)
+[**Download**](https://github.com/kurenn/trawl/releases/latest) &nbsp;·&nbsp; [**Quick start**](#quick-start) &nbsp;·&nbsp; [**Website**](https://trawl.kurenn.dev)
 
 <br/>
 
