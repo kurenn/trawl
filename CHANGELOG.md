@@ -4,7 +4,7 @@ All notable changes to Trawl are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the release
 workflow pulls the matching `## [version]` section into each GitHub Release.
 
-## [Unreleased]
+## [0.6.0]
 
 - **Trawl's own Google sign-in** — Trawl now signs in to Google Drive as itself instead of through rclone's shared login, which Google is retiring. It asks only to read your Drive. If you were already signed in, Home and Settings ask you to sign in once more; your folders and copied files stay as they are.
 - **Real Drive folder names** — Drive folders now show their name from Google Drive instead of "Drive folder". Folders you already added that still say "Drive folder" get their real name the next time Trawl starts. Only the label changes; the folder on your computer keeps its name.
