@@ -422,9 +422,7 @@ fn drive_folder_name(remote: &str, id: &str) -> Option<String> {
 
 /// `access_token` from the remote's `token` entry in rclone's config.
 fn drive_access_token(remote: &str) -> Option<String> {
-    let out = Command::new(rclone_bin()).args(["config", "dump"]).output().ok()?;
-    let config: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
-    let token: serde_json::Value = serde_json::from_str(config[remote]["token"].as_str()?).ok()?;
+    let token: serde_json::Value = serde_json::from_str(remote_config(remote)?["token"].as_str()?).ok()?;
     token["access_token"].as_str().map(str::to_string)
 }
 
