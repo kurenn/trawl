@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Privacy policy · Trawl</title>
+<meta name="description" content="What Trawl does with your Google Drive access and your data: it copies the folders you choose to your computer and sends nothing to anyone else." />
+<link rel="icon" href="favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="logo.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  /* Same "Paper" tokens as index.html and the app (src/theme.css). */
+  :root {
+    --bg: #fff;
+    --text: #18181b;
+    --quiet: #6b6b73;
+    --line: #ececee;
+    --underline: #c9c9ce;
+    --font-ui: Inter, system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: var(--font-ui); font-size: 16px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, p, ul { margin: 0; }
+  a { color: inherit; text-decoration: underline; text-decoration-color: var(--underline); text-underline-offset: 4px; }
+  a:hover { text-decoration-color: var(--text); }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  code { font-family: var(--font-mono); font-size: 13.5px; overflow-wrap: anywhere; }
+
+  .wrap { width: 100%; max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  .col { max-width: 680px; }
+
+  header .wrap { display: flex; align-items: center; gap: 28px; padding-top: 28px; padding-bottom: 28px; }
+  .mark { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; letter-spacing: -0.01em; text-decoration: none; }
+  .mark::before { content: ""; width: 16px; height: 16px; background: currentColor; -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='2 2.5 12 12'><path d='M3.5 8V7.25a4.5 4.5 0 0 1 9 0V8zM4 7h1v3H4zM3 10h2v1H3zM6 7h1v5H6zM8 7h1v5H8zM10 7h1v4h-1zM10 11h2v1h-2zM12 7h1v3h-1zM12 10h2v1h-2zM2 12h1v1H2zM5 13h1v1H5zM9 13h1v1H9zM12 13h1v1h-1z'/></svg>") center / contain no-repeat; mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='2 2.5 12 12'><path d='M3.5 8V7.25a4.5 4.5 0 0 1 9 0V8zM4 7h1v3H4zM3 10h2v1H3zM6 7h1v5H6zM8 7h1v5H8zM10 7h1v4h-1zM10 11h2v1h-2zM12 7h1v3h-1zM12 10h2v1h-2zM2 12h1v1H2zM5 13h1v1H5zM9 13h1v1H9zM12 13h1v1h-1z'/></svg>") center / contain no-repeat; }
+  header nav { margin-left: auto; display: flex; gap: 24px; font-size: 14px; }
+  header nav a { color: var(--quiet); text-decoration: none; }
+  header nav a:hover { color: var(--text); }
+
+  main { padding: 40px 0 88px; }
+  h1 { font-size: clamp(34px, 5vw, 48px); line-height: 1.08; font-weight: 600; letter-spacing: -0.035em; }
+  .updated { margin-top: 12px; color: var(--quiet); font-size: 14px; }
+  .lede { margin-top: 28px; font-size: 18px; }
+  h2 { margin-top: 48px; padding-top: 28px; border-top: 1px solid var(--line); font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+  h2 + p, h2 + ul { margin-top: 12px; }
+  p + p, p + ul, ul + p { margin-top: 14px; }
+  ul { padding-left: 20px; }
+  li + li { margin-top: 8px; }
+
+  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; font-size: 13.5px; color: var(--quiet); }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; }
+  footer .mark { color: var(--text); font-size: 14px; }
+  footer nav { margin-left: auto; display: flex; gap: 20px; }
+  footer a { text-decoration: none; }
+  footer nav a:hover { color: var(--text); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="mark" href="./">Trawl</a>
+    <nav aria-label="Site">
+      <a href="./">Home</a>
+      <a href="https://github.com/kurenn/trawl">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <div class="col">
+      <h1>Privacy policy</h1>
+      <p class="updated">Last updated December 2, 2026</p>
+
+      <p class="lede">Trawl is a desktop app that copies Google Drive and pCloud folders to your computer. It runs entirely on your computer. Trawl has no servers and no accounts, and it doesn't collect, store or share your data anywhere else.</p>
+
+      <h2>What Trawl accesses in your Google Drive</h2>
+      <p>When you sign in with Google, you give Trawl permission to read your Google Drive. Trawl uses that permission only for things you ask it to do:</p>
+      <ul>
+        <li>look up the name of a folder whose link you paste, and list the folders inside it, so you can choose what to copy;</li>
+        <li>download the files in the folders you add to a folder you choose on your computer, and check them again later for new and changed files.</li>
+      </ul>
+      <p>Trawl doesn't change, upload or delete anything in your Google Drive, and it doesn't look at files or folders you haven't added.</p>
+
+      <h2>Where your data is kept</h2>
+      <ul>
+        <li><strong>Your Google sign-in</strong> is saved on your computer, in the settings file of rclone, the file-copying tool that comes with Trawl.</li>
+        <li><strong>Your list of folders and your settings</strong> are saved in Trawl's app data folder on your computer.</li>
+        <li><strong>The copied files</strong> are saved in the folders you choose on your computer.</li>
+      </ul>
+      <p>None of this is sent to the developer of Trawl or to anyone else.</p>
+
+      <h2>How Google user data is used and shared</h2>
+      <p>Google user data goes only between Google and your computer. Trawl doesn't share or transfer it to anyone, doesn't sell it, doesn't use it for advertising, and doesn't use it to develop, improve or train AI or machine-learning models.</p>
+      <p>Trawl's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+      <h2>Who Trawl connects to</h2>
+      <ul>
+        <li><strong>Google</strong>, to read and download the Google Drive folders you add.</li>
+        <li><strong>pCloud</strong>, to download the pCloud folders you add. pCloud links are public, so you don't sign in and Trawl gets no pCloud account access.</li>
+        <li><strong>GitHub</strong>, once a day, to check whether a new version of Trawl is available. This sends nothing about you or your folders. Like any website, GitHub can see your IP address.</li>
+      </ul>
+      <p>Trawl has no analytics, tracking or crash reporting.</p>
+
+      <h2>Removing Trawl's access and your data</h2>
+      <ul>
+        <li>To stop Trawl from reading your Google Drive, remove it from <a href="https://myaccount.google.com/connections">your Google Account's third-party connections</a>.</li>
+        <li>To remove the saved sign-in from your computer, run <code>rclone config delete gdrive</code>.</li>
+        <li>To remove your folder list and settings, delete the <code>com.trawl.app</code> folder: <code>~/Library/Application Support/com.trawl.app</code> on macOS, <code>%APPDATA%\com.trawl.app</code> on Windows, or <code>~/.local/share/com.trawl.app</code> on Linux.</li>
+        <li>The files Trawl copied are yours to keep or delete. Uninstalling Trawl doesn't remove them.</li>
+      </ul>
+
+      <h2>This website</h2>
+      <p>This website is hosted on GitHub Pages and loads its fonts from Google Fonts, so both can see your IP address when you visit. The site sets no cookies and has no analytics.</p>
+
+      <h2>Changes and contact</h2>
+      <p>If this policy changes, the new version will be posted on this page with a new date. For questions, <a href="https://github.com/kurenn/trawl/issues">open an issue on GitHub</a>.</p>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="mark" href="./">Trawl</a>
+    <span>MIT © Spoolr</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/kurenn/trawl">GitHub</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>
