@@ -77,7 +77,7 @@ export interface ConnectionState {
   phase: ConnectionPhase;
   /** Remote name in use (default "gdrive"). */
   remote: string;
-  /** Friendly error if phase==="error". */
+  /** Friendly error if phase==="error"; on "disconnected", why the user must sign in again. */
   error: string | null;
 }
 

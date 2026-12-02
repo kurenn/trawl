@@ -60,6 +60,33 @@ fn rclone_bin() -> std::path::PathBuf {
 }
 
 // ---------------------------------------------------------------------------
+// Trawl's own Google OAuth client.
+//
+// Release builds get it from the TRAWL_GOOGLE_CLIENT_ID / _SECRET repo secrets
+// at compile time. A Desktop-app client secret isn't really secret (Google says
+// as much), but keeping it out of the public repo stops leak scanners from
+// flagging and revoking it. Builds without it (local dev, `cargo install`) fall
+// back to rclone's built-in client.
+// ---------------------------------------------------------------------------
+const GOOGLE_CLIENT: Option<(&str, &str)> =
+    match (option_env!("TRAWL_GOOGLE_CLIENT_ID"), option_env!("TRAWL_GOOGLE_CLIENT_SECRET")) {
+        // An unset Actions secret arrives as "", not as missing.
+        (Some(id), Some(secret)) if !id.is_empty() && !secret.is_empty() => Some((id, secret)),
+        _ => None,
+    };
+
+/// Shown when a Drive remote was signed in with another OAuth client (rclone's
+/// shared one, which Google is retiring): it has to sign in again with Trawl's.
+const RESIGN_IN: &str = "Trawl has its own Google sign-in now. Sign in again to keep copying your Drive folders.";
+
+/// The remote's section of rclone's config, as JSON.
+fn remote_config(remote: &str) -> Option<serde_json::Value> {
+    let out = Command::new(rclone_bin()).args(["config", "dump"]).output().ok()?;
+    let mut config: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+    Some(config.get_mut(remote)?.take())
+}
+
+// ---------------------------------------------------------------------------
 // Build the rclone "fs" (connection-string) portion that precedes the colon.
 // Examples:
 //   build_fs("gdrive", SourceKind::FolderId, Some("1abc_XYZ"), false, false)
@@ -164,23 +191,39 @@ pub fn detect_connection(remote: &str) -> ConnectionState {
         }
     }
 
-    match (exact_match, first_drive) {
-        (true, _) => ConnectionState {
+    let found = if exact_match { Some(remote.to_string()) } else { first_drive };
+    match found {
+        Some(name) if needs_resign_in(&name) => ConnectionState {
+            phase: ConnectionPhase::Disconnected,
+            remote: name,
+            error: Some(RESIGN_IN.to_string()),
+        },
+        Some(name) => ConnectionState {
             phase: ConnectionPhase::Connected,
-            remote: remote.to_string(),
+            remote: name,
             error: None,
         },
-        (false, Some(alt)) => ConnectionState {
-            phase: ConnectionPhase::Connected,
-            remote: alt,
-            error: None,
-        },
-        (false, None) => ConnectionState {
+        None => ConnectionState {
             phase: ConnectionPhase::Disconnected,
             remote: remote.to_string(),
             error: None,
         },
     }
+}
+
+/// True when this build has Trawl's own client and the remote was signed in
+/// without one (rclone's shared client). A remote with any client_id of its
+/// own (Trawl's, or a power user's) or a service account is left alone.
+fn needs_resign_in(remote: &str) -> bool {
+    if GOOGLE_CLIENT.is_none() {
+        return false;
+    }
+    remote_config(remote).is_some_and(|conf| uses_shared_client(&conf))
+}
+
+fn uses_shared_client(conf: &serde_json::Value) -> bool {
+    let set = |k: &str| conf[k].as_str().is_some_and(|v| !v.is_empty());
+    set("token") && !set("client_id") && !set("service_account_file")
 }
 
 // ---------------------------------------------------------------------------
@@ -194,9 +237,16 @@ pub fn detect_connection(remote: &str) -> ConnectionState {
 /// Blocks until rclone exits (the user completes the flow).
 pub fn connect_drive(remote: &str) -> ConnectionState {
     // `rclone config create <name> type` — inherits stdio so OAuth can open browser
-    let status = Command::new(rclone_bin())
-        .args(["config", "create", remote, "drive"])
-        .status();
+    // Re-creating an existing remote replaces it (token included).
+    let mut cmd = Command::new(rclone_bin());
+    cmd.args(["config", "create", remote, "drive"]);
+    if let Some((id, secret)) = GOOGLE_CLIENT {
+        // Read-only: Trawl only ever copies out of Drive.
+        cmd.arg(format!("client_id={id}"))
+            .arg(format!("client_secret={secret}"))
+            .arg("scope=drive.readonly");
+    }
+    let status = cmd.status();
 
     match status {
         Ok(s) if s.success() => detect_connection(remote),
@@ -1195,6 +1245,16 @@ mod tests {
         let name = resolve_source_name("gdrive", SourceKind::FolderId, Some(&id));
         assert!(!name.is_empty());
         println!("{name}");
+    }
+
+    #[test]
+    fn only_shared_client_sign_ins_need_signing_in_again() {
+        let j = |v: &str| serde_json::from_str::<serde_json::Value>(v).unwrap();
+        assert!(uses_shared_client(&j(r#"{"type":"drive","token":"{}"}"#)));
+        assert!(uses_shared_client(&j(r#"{"type":"drive","token":"{}","client_id":""}"#)));
+        assert!(!uses_shared_client(&j(r#"{"type":"drive","token":"{}","client_id":"mine"}"#)));
+        assert!(!uses_shared_client(&j(r#"{"type":"drive","service_account_file":"/k.json"}"#)));
+        assert!(!uses_shared_client(&j(r#"{"type":"drive"}"#)));
     }
 
     #[test]
