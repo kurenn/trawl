@@ -831,6 +831,38 @@ pub fn set_mapping_protect_local_edits(
     Ok(mappings)
 }
 
+/// Drive mappings saved before the name lookup worked are labelled with the
+/// UI's "Drive folder" placeholder. Give them their real name: the chosen
+/// subfolder's, or `resolve(source_id)` for the shared folder itself. Only the
+/// label changes; the folder on disk keeps its name. Returns true if any changed.
+pub fn backfill_source_names(file: &Path, resolve: impl Fn(&str) -> String) -> bool {
+    const PLACEHOLDER: &str = "Drive folder";
+    // Resolve without holding the lock: each lookup is a network call.
+    let names: Vec<(String, String)> = load_mappings(file)
+        .iter()
+        .filter(|m| m.source_provider == SourceProvider::Gdrive && m.source_name == PLACEHOLDER)
+        .filter_map(|m| {
+            let name = match m.source_subpath.rsplit('/').find(|s| !s.is_empty()) {
+                Some(seg) => seg.to_string(),
+                None => resolve(m.source_id.as_deref()?),
+            };
+            let name = name.trim();
+            (!name.is_empty()).then(|| (m.id.clone(), name.to_string()))
+        })
+        .collect();
+    if names.is_empty() {
+        return false;
+    }
+    let Ok(_lock) = locks::lock_mappings(file) else { return false };
+    let mut mappings = load_mappings(file);
+    for m in mappings.iter_mut().filter(|m| m.source_name == PLACEHOLDER) {
+        if let Some((_, name)) = names.iter().find(|(id, _)| *id == m.id) {
+            m.source_name = name.clone();
+        }
+    }
+    write_mappings(file, &mappings).is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -960,6 +992,26 @@ mod tests {
             std::process::id(),
             Uuid::new_v4()
         ))
+    }
+
+    #[test]
+    fn backfill_source_names_replaces_only_the_placeholder() {
+        let dir = unique_temp_dir("backfill");
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("mappings.json");
+        let mut root = test_mapping("root");
+        root.source_name = "Drive folder".into();
+        let mut sub = test_mapping("sub");
+        sub.source_name = "Drive folder".into();
+        sub.source_subpath = "Models/Dragons".into();
+        let named = test_mapping("named");
+        write_mappings(&file, &[root, sub, named]).unwrap();
+
+        assert!(backfill_source_names(&file, |id| format!("Cloud {id}")));
+        let names: Vec<String> = load_mappings(&file).into_iter().map(|m| m.source_name).collect();
+        assert_eq!(names, ["Cloud folder", "Dragons", "Test"]);
+        assert!(!backfill_source_names(&file, |_| unreachable!()));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     fn test_mapping(id: &str) -> Mapping {

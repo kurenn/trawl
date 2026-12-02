@@ -8,7 +8,7 @@ pub mod tray;
 pub use trawl_core::{models, pcloud, rclone, store};
 
 use commands::AppState;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -40,6 +40,20 @@ pub fn run() {
             // (window open or in the tray) and pulls due mappings.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(scheduler::run_scheduler(handle));
+
+            // Drive folders saved before name lookup worked show as "Drive
+            // folder": fetch their real names in the background, then refresh.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let state = handle.state::<AppState>();
+                let remote = state.remote.lock().unwrap().clone();
+                let resolve = |id: &str| {
+                    rclone::resolve_source_name(&remote, models::SourceKind::FolderId, Some(id))
+                };
+                if store::backfill_source_names(&state.mappings_file, resolve) {
+                    let _ = handle.emit(models::STATE_CHANGED_EVENT, ());
+                }
+            });
 
             // Linux: if WebKit's renderer process dies (crash, killed), the
             // window goes blank and never recovers on its own. Reload instead.
