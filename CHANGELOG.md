@@ -4,6 +4,10 @@ All notable changes to Trawl are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the release
 workflow pulls the matching `## [version]` section into each GitHub Release.
 
+## [Unreleased]
+
+- **No Google token in the log** — signing in to Google Drive no longer writes the new sign-in token to Trawl's output, where a launcher that keeps a log would have saved it in plain text.
+
 ## [0.6.0]
 
 - **Trawl's own Google sign-in** — Trawl now signs in to Google Drive as itself instead of through rclone's shared login, which Google is retiring. It asks only to read your Drive. If you were already signed in, Home and Settings ask you to sign in once more; your folders and copied files stay as they are.
