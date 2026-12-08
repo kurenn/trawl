@@ -34,4 +34,6 @@ tauri-plugin-autostart = "~2.5.0"  # 2.6+ needs a newer tauri
 [target.'cfg(target_os = "linux")'.dependencies]
 # Same version wry already pulls in — used to reload a crashed renderer.
 webkit2gtk = "2.0"
+# Same version tauri already pulls in — read the clipboard without WebKit.
+gtk = "0.18"
 
