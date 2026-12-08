@@ -375,6 +375,7 @@ export interface RunView {
   isRunning: boolean;
   starting: boolean; // no run id yet — Stop unavailable
   pct: number;
+  checking: boolean; // running, but nothing found to copy yet: pct would be a fake 0
   barWidth: string;
   timeLeft: string;
   stats: string;

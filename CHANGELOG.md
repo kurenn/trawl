@@ -8,6 +8,7 @@ workflow pulls the matching `## [version]` section into each GitHub Release.
 
 - **No Google token in the log** — signing in to Google Drive no longer writes the new sign-in token to Trawl's output, where a launcher that keeps a log would have saved it in plain text.
 - **Pasting a link no longer crashes Trawl on Linux** — WebKitGTK 2.54 crashes inside its own paste handling. On Linux, Ctrl+V and Shift+Insert in the link field now read the clipboard without going through WebKit, and the field's right-click menu is off.
+- **"Checking…" instead of a stuck 0%** — while Trawl is still looking for new and changed files, a folder now says "Checking…" rather than "Copying · 0%", and the copy screen does the same.
 
 ## [0.6.0]
 
