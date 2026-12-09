@@ -56,13 +56,32 @@ pub fn run() {
             });
 
             // Linux: if WebKit's renderer process dies (crash, killed), the
-            // window goes blank and never recovers on its own. Reload instead.
+            // window goes blank and never recovers on its own. Reload instead,
+            // unless it died again soon after the last reload: then it can't
+            // start at all (e.g. no usable EGL/GPU), and reloading would only
+            // crash-loop, leaving a core dump every few seconds.
             #[cfg(target_os = "linux")]
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.with_webview(|wv| {
+                    use std::{
+                        cell::Cell,
+                        time::{Duration, Instant},
+                    };
                     use webkit2gtk::WebViewExt;
-                    wv.inner().connect_web_process_terminated(|view, reason| {
+                    let last_reload: Cell<Option<Instant>> = Cell::new(None);
+                    wv.inner().connect_web_process_terminated(move |view, reason| {
+                        let now = Instant::now();
+                        if last_reload
+                            .get()
+                            .is_some_and(|t| now.duration_since(t) < Duration::from_secs(30))
+                        {
+                            eprintln!(
+                                "webview renderer terminated ({reason:?}) again within 30s; not reloading"
+                            );
+                            return;
+                        }
                         eprintln!("webview renderer terminated ({reason:?}); reloading");
+                        last_reload.set(Some(now));
                         view.reload();
                     });
                 });

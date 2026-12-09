@@ -130,6 +130,31 @@ jobs:
             exit 1
           fi
 
+      # Keep libwayland-* out of the AppImage. The bundled copies come from this
+      # Ubuntu 22.04 runner, but EGL comes from the user's Mesa. A newer Mesa
+      # (e.g. 26.x on Arch) needs symbols the old libwayland lacks
+      # (wl_fixes_interface), so libEGL_mesa fails to load and WebKit aborts
+      # with "Could not create default EGL display: EGL_BAD_PARAMETER" on
+      # every launch. Every Linux desktop has its own libwayland that matches
+      # its Mesa, so leave it to the system.
+      # Tauri only downloads linuxdeploy-plugin-gtk.sh if it isn't cached, and
+      # linuxdeploy runs it after the main dependency pass, so a cached copy
+      # that deletes the libs at the end is what gets packed.
+      - name: Patch AppImage gtk plugin to drop bundled libwayland
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        run: |
+          TOOLS="${XDG_CACHE_HOME:-$HOME/.cache}/tauri"
+          mkdir -p "$TOOLS"
+          curl -fsSL https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh \
+            -o "$TOOLS/linuxdeploy-plugin-gtk.sh"
+          cat >> "$TOOLS/linuxdeploy-plugin-gtk.sh" <<'EOF'
+
+          # Trawl: use the host's libwayland so it matches the host's Mesa/EGL.
+          rm -f "$APPDIR"/usr/lib/libwayland-*.so*
+          EOF
+          chmod +x "$TOOLS/linuxdeploy-plugin-gtk.sh"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -152,3 +177,17 @@ jobs:
           # Upload into the release created above — no create-race between jobs.
           releaseId: ${{ needs.create-release.outputs.release_id }}
           args: ${{ matrix.args }}
+
+      # The patch above relies on how Tauri caches its AppImage tools. If a
+      # Tauri upgrade changes that, fail loudly rather than ship an AppImage
+      # that crashes on new Mesa. (The release is still a draft at this point.)
+      - name: Check AppImage has no bundled libwayland
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        run: |
+          APPIMAGE=$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -1)
+          cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/$APPIMAGE" --appimage-extract >/dev/null
+          if ls squashfs-root/usr/lib | grep '^libwayland-'; then
+            echo "::error::AppImage still bundles libwayland-*; it will crash on hosts with newer Mesa."
+            exit 1
+          fi
