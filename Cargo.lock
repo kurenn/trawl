@@ -4387,7 +4387,7 @@ dependencies = [
 
 [[package]]
 name = "trawl"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "chrono",
  "dirs 5.0.1",
@@ -4407,7 +4407,7 @@ dependencies = [
 
 [[package]]
 name = "trawl-cli"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "chrono",
  "dirs 5.0.1",
@@ -4419,7 +4419,7 @@ dependencies = [
 
 [[package]]
 name = "trawl-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "chrono",
  "dirs 5.0.1",
