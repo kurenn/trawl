@@ -165,10 +165,10 @@ export function fmtTimeLeft(sec: number): string {
 export function folderStatus(
   m: { last_status: MappingStatus; last_at: string | null; auto_sync: boolean },
   running: boolean,
-  pct: number,
+  pct: number | null, // null: rclone hasn't found anything to copy yet
 ): { tone: Tone; line: string } {
   const when = m.last_at ? relTime(m.last_at) : "";
-  if (running) return { tone: "busy", line: `Copying · ${Math.round(pct)}%` };
+  if (running) return { tone: "busy", line: pct === null ? "Checking…" : `Copying · ${Math.round(pct)}%` };
   if (m.last_status === "failed") return { tone: "problem", line: "Needs attention" };
   if (m.last_status === "cancelled") return { tone: "waiting", line: "Stopped" };
   if (!m.auto_sync)

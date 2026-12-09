@@ -18,7 +18,7 @@ export default function Copying() {
 
         <div style={{ display: "flex", alignItems: "baseline", gap: 16, flexWrap: "wrap" }}>
           <span style={{ fontSize: 72, lineHeight: 1, fontWeight: 300, letterSpacing: "-0.04em", fontVariantNumeric: "tabular-nums" }}>
-            {run.pct}%
+            {run.checking ? "Checking…" : `${run.pct}%`}
           </span>
           {run.timeLeft && <span className="quiet" style={{ fontSize: 16 }}>{run.timeLeft}</span>}
         </div>

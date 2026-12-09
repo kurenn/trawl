@@ -233,7 +233,8 @@ fn uses_shared_client(conf: &serde_json::Value) -> bool {
 /// Launch `rclone config create <remote> drive` which opens the system browser
 /// for OAuth and writes the token to rclone's config file.
 ///
-/// Inherits stdio so the interactive OAuth prompt/callback can proceed.
+/// Inherits stdin/stderr so the OAuth prompt/callback can proceed; stdout is
+/// discarded because rclone echoes the new token there.
 /// Blocks until rclone exits (the user completes the flow).
 pub fn connect_drive(remote: &str) -> ConnectionState {
     // `rclone config create <name> type` — inherits stdio so OAuth can open browser
@@ -246,7 +247,9 @@ pub fn connect_drive(remote: &str) -> ConnectionState {
             .arg(format!("client_secret={secret}"))
             .arg("scope=drive.readonly");
     }
-    let status = cmd.status();
+    // On success rclone prints the new remote, OAuth token included, to stdout.
+    // Discard it so the token never lands in a log.
+    let status = cmd.stdout(std::process::Stdio::null()).status();
 
     match status {
         Ok(s) if s.success() => detect_connection(remote),

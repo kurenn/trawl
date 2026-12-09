@@ -99,6 +99,7 @@ pub fn run() {
             commands::set_settings,
             commands::start_sync,
             commands::cancel_sync,
+            commands::read_clipboard_text,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

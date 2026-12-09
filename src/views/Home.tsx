@@ -1,7 +1,16 @@
 import { useRef } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { isTauri } from "../api";
 import { useTrawl } from "../store";
 import { fmtInterval } from "../format";
 import type { FolderRow } from "../types";
+
+// WebKitGTK 2.54 segfaults inside its own paste handling, killing the app. On
+// Linux, block the native paste and read the clipboard through GTK instead.
+const NATIVE_PASTE_CRASHES = isTauri() && navigator.userAgent.includes("Linux");
+
+const isPasteKey = (e: React.KeyboardEvent) =>
+  ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") || (e.shiftKey && e.key === "Insert");
 
 function PasteField({ label, placeholder }: { label: string; placeholder: string }) {
   const { pasteLink } = useTrawl();
@@ -27,7 +36,13 @@ function PasteField({ label, placeholder }: { label: string; placeholder: string
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter") submit(e.currentTarget.value);
+        if (NATIVE_PASTE_CRASHES && isPasteKey(e)) {
+          e.preventDefault();
+          invoke<string | null>("read_clipboard_text").then((t) => t && submit(t));
+        }
       }}
+      // Its menu's Paste takes the crashing path too.
+      onContextMenu={NATIVE_PASTE_CRASHES ? (e) => e.preventDefault() : undefined}
     />
   );
 }

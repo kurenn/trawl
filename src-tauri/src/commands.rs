@@ -613,6 +613,28 @@ pub async fn cancel_sync(
     Ok(())
 }
 
+/// Clipboard text read through GTK, bypassing WebKit: WebKitGTK 2.54 segfaults
+/// in its own paste handler (null clipboard target list) and takes the app down.
+/// Only Linux needs it; elsewhere the frontend pastes natively and this is None.
+#[tauri::command]
+pub async fn read_clipboard_text(app: AppHandle) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        app.run_on_main_thread(move || {
+            gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD)
+                .request_text(move |_, text| drop(tx.send(text.map(String::from))));
+        })
+        .ok()?;
+        rx.await.ok().flatten()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

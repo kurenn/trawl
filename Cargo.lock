@@ -4391,6 +4391,7 @@ version = "0.6.0"
 dependencies = [
  "chrono",
  "dirs 5.0.1",
+ "gtk",
  "serde_json",
  "tauri",
  "tauri-build",

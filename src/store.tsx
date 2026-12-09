@@ -846,11 +846,9 @@ export function TrawlProvider({ children }: { children: React.ReactNode }) {
       mappings.map((m) => {
         const lp = liveProgress.get(m.id);
         const running = lp ? lp.status === "running" : m.last_status === "running";
-        const ratio =
-          lp && lp.bytesTotal > 0
-            ? Math.min(1, Math.max(0, lp.bytesDone / lp.bytesTotal))
-            : 0;
-        const pct = Math.round(ratio * 100);
+        const hasTotal = !!lp && lp.bytesTotal > 0;
+        const ratio = hasTotal ? Math.min(1, Math.max(0, lp.bytesDone / lp.bytesTotal)) : 0;
+        const pct = hasTotal ? Math.round(ratio * 100) : null;
         const { tone, line } = folderStatus(m, running, pct);
         const problem = tone === "problem" ? makeProblem(m, m.last_error) : null;
 
@@ -944,7 +942,7 @@ export function TrawlProvider({ children }: { children: React.ReactNode }) {
     const noTotals = ar.bytesTotal <= 0 && ar.filesTotal <= 0;
     const stats = noTotals
       ? isRunning
-        ? ar.runId === 0 && liveProgress.has(folderId) ? "Starting…" : "Copying…"
+        ? ar.runId === 0 && liveProgress.has(folderId) ? "Starting…" : "Looking for new and changed files…"
         : ""
       : [
           `${fmtBytes(ar.bytesDone)} of ${fmtBytes(ar.bytesTotal)}`,
@@ -960,6 +958,7 @@ export function TrawlProvider({ children }: { children: React.ReactNode }) {
       isRunning,
       starting: ar.runId === 0, // no run id yet: Stop can't target it
       pct: Math.round(pct),
+      checking: isRunning && ar.bytesTotal <= 0,
       barWidth: pct.toFixed(2) + "%",
       timeLeft: isRunning ? fmtTimeLeft(ar.etaSec) : "",
       stats,
