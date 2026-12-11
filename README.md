@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="assets/logo.png" width="108" alt="Trawl" />
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/logo.png" />
+  <img src="assets/icon.gif" width="108" alt="Trawl" />
+</picture>
 
 # Trawl
 
