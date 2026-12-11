@@ -85,6 +85,7 @@
   section { padding: 88px 0; }
   section + section { border-top: 1px solid var(--line); }
   .hero { padding: 56px 0 88px; }
+  .hero picture { display: block; }
   .hero .logo { display: block; margin: 0 0 28px -4px; }
   .hero h1 { font-size: clamp(38px, 6vw, 56px); line-height: 1.06; font-weight: 600; letter-spacing: -0.035em; }
   .hero .lede { margin-top: 20px; font-size: 18px; color: var(--quiet); }
@@ -157,7 +158,10 @@
   <section class="hero">
     <div class="wrap">
       <div class="col">
-        <img class="logo" src="logo.png" width="88" height="88" alt="" />
+        <picture>
+          <source media="(prefers-reduced-motion: reduce)" srcset="logo.png" />
+          <img class="logo" src="logo.gif" width="88" height="88" alt="" />
+        </picture>
         <h1>Keep a copy of any shared folder.</h1>
         <p class="lede">Paste a Google Drive or pCloud folder link and Trawl copies the folder to your computer. After that it keeps checking for new and changed files, and it never deletes anything on your side.</p>
         <div class="cta">

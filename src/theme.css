@@ -42,6 +42,7 @@ button { cursor: pointer; }
 
 /* Type */
 .hero { font-size: 44px; line-height: 1.1; font-weight: 600; letter-spacing: -0.035em; }
+.logo { display: block; margin-left: -3px; }
 .big { font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -0.03em; }
 .lbl { font-size: 13px; font-weight: 500; color: var(--quiet); }
 .quiet { color: var(--quiet); }

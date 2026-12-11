@@ -4,6 +4,8 @@ import { isTauri } from "../api";
 import { useTrawl } from "../store";
 import { fmtInterval } from "../format";
 import type { FolderRow } from "../types";
+import logoAnimated from "../../assets/icon.gif";
+import logoStill from "../../assets/logo.png";
 
 // WebKitGTK 2.54 segfaults inside its own paste handling, killing the app. On
 // Linux, block the native paste and read the clipboard through GTK instead.
@@ -81,6 +83,10 @@ export default function Home() {
     return (
       <main className="page">
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <picture>
+            <source media="(prefers-reduced-motion: reduce)" srcSet={logoStill} />
+            <img className="logo" src={logoAnimated} width={72} height={72} alt="" />
+          </picture>
           <h1 className="hero">Keep a copy of any shared folder.</h1>
           <p className="quiet" style={{ fontSize: 17, lineHeight: 1.6 }}>
             Paste a Google Drive or pCloud folder link. Trawl copies it to this computer and keeps it up to date. It never deletes anything.
