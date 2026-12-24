@@ -36,14 +36,22 @@ trap 'rm -rf "$TMP"' EXIT
 echo "fetch-rclone: downloading rclone for $TRIPLE ($SLUG) …"
 curl -fsSL "$URL" -o "$TMP/rclone.zip"
 
-# Extract with whatever's available: unzip (Linux/macOS) or bsdtar (Windows/macOS).
+# GNU tar cannot extract zip archives; only bsdtar is a suitable fallback.
 if command -v unzip >/dev/null 2>&1; then
   unzip -q "$TMP/rclone.zip" -d "$TMP"
-elif tar --version >/dev/null 2>&1; then
-  ( cd "$TMP" && tar -xf rclone.zip )
 else
-  echo "fetch-rclone: need 'unzip' or 'tar' to extract the archive" >&2
-  exit 1
+  BSDTAR=""
+  for candidate in "${SYSTEMROOT:-C:\Windows}/System32/tar.exe" bsdtar tar; do
+    if version="$("$candidate" --version 2>/dev/null)" && [[ "$version" == *bsdtar* ]]; then
+      BSDTAR="$candidate"
+      break
+    fi
+  done
+  if [ -z "$BSDTAR" ]; then
+    echo "fetch-rclone: need 'unzip' or 'bsdtar' to extract the archive" >&2
+    exit 1
+  fi
+  ( cd "$TMP" && "$BSDTAR" -xf rclone.zip ) || exit 1
 fi
 
 SRC="$(find "$TMP" -type f -name "$BIN" -path '*rclone-*' | head -1)"
