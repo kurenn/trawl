@@ -4,10 +4,12 @@ All notable changes to Trawl are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the release
 workflow pulls the matching `## [version]` section into each GitHub Release.
 
-## [Unreleased]
+## [0.6.2]
 
 - **An unfinished Google sign-in no longer counts as signed in** — if you started signing in to Google Drive and didn't finish, Trawl acted as if you had, and your next Drive link failed with "Google authorization failed — reconnect". Now Trawl asks you to sign in, and automatic checks of your Drive folders wait until you do. "Check now" still tries.
 - **"Sync all now" no longer skips pCloud folders** — the tray's "Sync all now" did nothing while Google Drive wasn't signed in. It now skips only the Drive folders.
+- **The Linux AppImage works with newer graphics drivers** — on systems with a recent Mesa, such as Arch, the window crashed a few seconds after opening and kept reloading. The AppImage now uses your system's own Wayland libraries.
+- **Redrawn jellyfish** — the logo and app icon are now a dot-matrix jellyfish, and it moves on the welcome screen.
 
 ## [0.6.1]
 

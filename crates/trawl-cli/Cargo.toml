@@ -1,6 +1,6 @@
 [package]
 name = "trawl-cli"
-version = "0.6.1"
+version = "0.6.2"
 description = "Headless CLI for the Trawl sync engine"
 authors = ["Spoolr"]
 edition = "2021"
