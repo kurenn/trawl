@@ -11,6 +11,7 @@
 //! The subpath follows the colon: "<fs>:<subpath>".
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -79,9 +80,18 @@ const GOOGLE_CLIENT: Option<(&str, &str)> =
 /// shared one, which Google is retiring): it has to sign in again with Trawl's.
 const RESIGN_IN: &str = "Trawl has its own Google sign-in now. Sign in again to keep copying your Drive folders.";
 
-/// The remote's section of rclone's config, as JSON.
+/// Shown when a Drive remote has nothing to sign in with, which is what a
+/// sign-in abandoned halfway leaves in rclone's config.
+const SIGN_IN_UNFINISHED: &str = "Google sign-in wasn't finished. Trawl can't copy from Drive until you sign in.";
+
+/// The remote's section of rclone's config, as JSON. `None` when it can't be
+/// read: `config dump` doesn't run, exits non-zero or prints something that
+/// isn't JSON, or there is no section for the remote.
 fn remote_config(remote: &str) -> Option<serde_json::Value> {
     let out = Command::new(rclone_bin()).args(["config", "dump"]).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
     let mut config: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
     Some(config.get_mut(remote)?.take())
 }
@@ -134,10 +144,14 @@ fn build_fs(
 
 /// Probe rclone to find a configured Google Drive remote.
 ///
-/// - Runs `rclone listremotes --long` (non-interactive, fast).
-/// - Returns Connected if the named remote (or any drive-type) exists.
-/// - Returns Disconnected if rclone runs but has no drive remote.
-/// - Returns Error if the rclone binary is absent or crashes.
+/// - Runs `rclone listremotes --long` and picks the drive remote named
+///   `remote`, else the first drive remote listed.
+/// - Returns Disconnected, with no message, if no drive remote is listed.
+/// - Otherwise runs `rclone config dump` and returns Disconnected, with the
+///   reason, if the picked remote has to sign in (see `sign_in_reason`).
+/// - Otherwise returns Connected. Nothing is checked with Google, so a revoked
+///   sign-in still counts.
+/// - Returns Error if `listremotes` can't run or exits non-zero.
 pub fn detect_connection(remote: &str) -> ConnectionState {
     // `rclone listremotes --long` outputs lines like:
     //   gdrive:  drive
@@ -193,16 +207,20 @@ pub fn detect_connection(remote: &str) -> ConnectionState {
 
     let found = if exact_match { Some(remote.to_string()) } else { first_drive };
     match found {
-        Some(name) if needs_resign_in(&name) => ConnectionState {
-            phase: ConnectionPhase::Disconnected,
-            remote: name,
-            error: Some(RESIGN_IN.to_string()),
-        },
-        Some(name) => ConnectionState {
-            phase: ConnectionPhase::Connected,
-            remote: name,
-            error: None,
-        },
+        Some(name) => {
+            let conf = remote_config(&name);
+            let env_set = auth_env_set(&name, |key| std::env::var_os(key));
+            let reason = sign_in_reason(conf.as_ref(), env_set, GOOGLE_CLIENT.is_some());
+            ConnectionState {
+                phase: if reason.is_some() {
+                    ConnectionPhase::Disconnected
+                } else {
+                    ConnectionPhase::Connected
+                },
+                remote: name,
+                error: reason.map(str::to_string),
+            }
+        }
         None => ConnectionState {
             phase: ConnectionPhase::Disconnected,
             remote: remote.to_string(),
@@ -211,14 +229,67 @@ pub fn detect_connection(remote: &str) -> ConnectionState {
     }
 }
 
-/// True when this build has Trawl's own client and the remote was signed in
-/// without one (rclone's shared client). A remote with any client_id of its
-/// own (Trawl's, or a power user's) or a service account is left alone.
-fn needs_resign_in(remote: &str) -> bool {
-    if GOOGLE_CLIENT.is_none() {
-        return false;
+/// Why the remote has to sign in, or `None` to leave it connected. `conf` is its
+/// config section, `env_set` whether the environment supplies a sign-in, and
+/// `own_client` whether this build has Trawl's own client.
+///
+/// Only a config that shows the sign-in is missing or outdated signs anyone out.
+/// An unreadable config says nothing about the sign-in, and one supplied by the
+/// environment is not Trawl's to judge, so both stay connected. A section with a
+/// service account, `env_auth` or `client_credentials` stays connected too:
+/// those are not the Google sign-in Trawl asks for. A token from a client_id of
+/// its own (Trawl's, or a power user's) doesn't have to be redone.
+fn sign_in_reason(
+    conf: Option<&serde_json::Value>,
+    env_set: bool,
+    own_client: bool,
+) -> Option<&'static str> {
+    let conf = conf?;
+    if env_set {
+        return None;
     }
-    remote_config(remote).is_some_and(|conf| uses_shared_client(&conf))
+    let set = |k: &str| conf[k].as_str().is_some_and(|v| !v.is_empty());
+    // The spellings rclone reads as true.
+    let on = |k: &str| matches!(conf[k].as_str(), Some("1" | "t" | "T" | "true" | "True" | "TRUE"));
+    if set("service_account_file")
+        || set("service_account_credentials")
+        || on("env_auth")
+        || on("client_credentials")
+    {
+        return None;
+    }
+    // rclone keeps the token as a string holding a JSON object.
+    let has_token = conf["token"]
+        .as_str()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+        .is_some_and(|token| {
+            ["access_token", "refresh_token"]
+                .iter()
+                .any(|k| token[*k].as_str().is_some_and(|v| !v.is_empty()))
+        });
+    if !has_token {
+        return Some(SIGN_IN_UNFINISHED);
+    }
+    (own_client && uses_shared_client(conf)).then_some(RESIGN_IN)
+}
+
+/// True when the environment holds sign-in settings for `remote`, which rclone
+/// reads on top of its config file. `get` reads one variable.
+fn auth_env_set(remote: &str, get: impl Fn(&str) -> Option<OsString>) -> bool {
+    let remote = remote.to_uppercase();
+    [
+        "TOKEN",
+        "SERVICE_ACCOUNT_FILE",
+        "SERVICE_ACCOUNT_CREDENTIALS",
+        "ENV_AUTH",
+        "CLIENT_CREDENTIALS",
+    ]
+    .iter()
+    .any(|key| {
+        [format!("RCLONE_CONFIG_{remote}_{key}"), format!("RCLONE_DRIVE_{key}")]
+            .iter()
+            .any(|name| get(name).is_some_and(|v| !v.is_empty()))
+    })
 }
 
 fn uses_shared_client(conf: &serde_json::Value) -> bool {
@@ -1256,6 +1327,87 @@ mod tests {
         assert!(!uses_shared_client(&j(r#"{"type":"drive","token":"{}","client_id":"mine"}"#)));
         assert!(!uses_shared_client(&j(r#"{"type":"drive","service_account_file":"/k.json"}"#)));
         assert!(!uses_shared_client(&j(r#"{"type":"drive"}"#)));
+    }
+
+    #[test]
+    fn only_unfinished_sign_ins_are_reported_unfinished() {
+        let j = |v: &str| serde_json::from_str::<serde_json::Value>(v).unwrap();
+        let reason = |v: &str| sign_in_reason(Some(&j(v)), false, false);
+        for signed_in in [
+            r#"{"type":"drive","token":"{\"access_token\":\"a\"}"}"#,
+            r#"{"type":"drive","token":"{\"refresh_token\":\"r\"}"}"#,
+            r#"{"type":"drive","service_account_file":"/k.json"}"#,
+            r#"{"type":"drive","service_account_credentials":"{}"}"#,
+            r#"{"type":"drive","env_auth":"true"}"#,
+            r#"{"type":"drive","client_credentials":"true"}"#,
+        ] {
+            assert_eq!(reason(signed_in), None, "{signed_in}");
+        }
+        for unfinished in [
+            r#"{"type":"drive"}"#,
+            r#"{"type":"drive","scope":"drive.readonly","client_id":"id","client_secret":"s"}"#,
+            r#"{"type":"drive","token":""}"#,
+            r#"{"type":"drive","token":"not-json"}"#,
+            r#"{"type":"drive","token":"{}"}"#,
+            r#"{"type":"drive","token":"null"}"#,
+            r#"{"type":"drive","env_auth":"false"}"#,
+        ] {
+            assert_eq!(reason(unfinished), Some(SIGN_IN_UNFINISHED), "{unfinished}");
+        }
+    }
+
+    #[test]
+    fn auth_env_set_sees_every_sign_in_variable() {
+        let with = |set: &'static str, value: &'static str| {
+            auth_env_set("gdrive", |key| (key == set).then(|| OsString::from(value)))
+        };
+        for name in [
+            "RCLONE_CONFIG_GDRIVE_TOKEN",
+            "RCLONE_CONFIG_GDRIVE_SERVICE_ACCOUNT_FILE",
+            "RCLONE_CONFIG_GDRIVE_SERVICE_ACCOUNT_CREDENTIALS",
+            "RCLONE_CONFIG_GDRIVE_ENV_AUTH",
+            "RCLONE_CONFIG_GDRIVE_CLIENT_CREDENTIALS",
+            "RCLONE_DRIVE_TOKEN",
+            "RCLONE_DRIVE_SERVICE_ACCOUNT_FILE",
+            "RCLONE_DRIVE_SERVICE_ACCOUNT_CREDENTIALS",
+            "RCLONE_DRIVE_ENV_AUTH",
+            "RCLONE_DRIVE_CLIENT_CREDENTIALS",
+        ] {
+            assert!(with(name, "x"), "{name}");
+        }
+        // Any value counts: Trawl doesn't judge it.
+        assert!(with("RCLONE_DRIVE_ENV_AUTH", "false"));
+        assert!(!auth_env_set("gdrive", |_| None));
+        assert!(!with("RCLONE_DRIVE_TOKEN", ""));
+        assert!(!with("RCLONE_CONFIG_OTHER_TOKEN", "x"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            // A path need not be UTF-8, and it still counts.
+            assert!(auth_env_set("gdrive", |key| {
+                (key == "RCLONE_DRIVE_SERVICE_ACCOUNT_FILE").then(|| OsString::from_vec(vec![0xFF]))
+            }));
+        }
+    }
+
+    #[test]
+    fn sign_in_reason_with_trawls_own_client() {
+        let j = |v: &str| serde_json::from_str::<serde_json::Value>(v).unwrap();
+        let reason = |v: &str, env_set: bool| sign_in_reason(Some(&j(v)), env_set, true);
+        let abandoned = r#"{"type":"drive","scope":"drive.readonly","client_id":"id","client_secret":"s"}"#;
+        let shared = r#"{"type":"drive","token":"{\"access_token\":\"a\"}"}"#;
+        let own = r#"{"type":"drive","token":"{\"access_token\":\"a\"}","client_id":"mine"}"#;
+        let empty = r#"{"type":"drive","token":"{}"}"#;
+        let service = r#"{"type":"drive","token":"{}","service_account_credentials":"{}"}"#;
+
+        assert_eq!(sign_in_reason(None, false, true), None);
+        assert_eq!(reason(abandoned, true), None);
+        assert_eq!(reason(service, false), None);
+        assert_eq!(reason(shared, true), None);
+        assert_eq!(reason(own, false), None);
+        assert_eq!(reason(empty, false), Some(SIGN_IN_UNFINISHED));
+        assert_eq!(reason(shared, false), Some(RESIGN_IN));
+        assert_eq!(sign_in_reason(Some(&j(shared)), false, false), None);
     }
 
     #[test]

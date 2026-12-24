@@ -4,6 +4,11 @@ All notable changes to Trawl are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the release
 workflow pulls the matching `## [version]` section into each GitHub Release.
 
+## [Unreleased]
+
+- **An unfinished Google sign-in no longer counts as signed in** — if you started signing in to Google Drive and didn't finish, Trawl acted as if you had, and your next Drive link failed with "Google authorization failed — reconnect". Now Trawl asks you to sign in, and automatic checks of your Drive folders wait until you do. "Check now" still tries.
+- **"Sync all now" no longer skips pCloud folders** — the tray's "Sync all now" did nothing while Google Drive wasn't signed in. It now skips only the Drive folders.
+
 ## [0.6.1]
 
 - **No Google token in the log** — signing in to Google Drive no longer writes the new sign-in token to Trawl's output, where a launcher that keeps a log would have saved it in plain text.

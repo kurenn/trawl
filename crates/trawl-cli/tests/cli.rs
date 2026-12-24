@@ -18,9 +18,12 @@ use std::time::{Duration, Instant};
 use trawl_core::locks;
 use trawl_core::models::{Mapping, MappingStatus, RunProgress, SourceKind, SourceProvider};
 
-// ─── Fake rclone ──────────────────────────────────────────────────────────
+// ─── Fake rclone and systemctl ────────────────────────────────────────────
 //
-// Answers `listremotes` with a single Drive remote named "gdrive". For
+// The fake rclone answers `listremotes` with $FAKE_REMOTES (by default a
+// single Drive remote named "gdrive"). It answers `config dump` with
+// $FAKE_DUMP (by default a signed-in "gdrive" section) and exits
+// $FAKE_DUMP_EXIT (default 0). Both log their argv to $FAKE_CALLS. For
 // `copy` it logs its argv (space-joined) to $RCLONE_ARGSFILE and its own pid
 // to $RCLONE_PIDFILE, emits one rclone-shaped JSON stats line to stderr, then
 // either `exec sleep 30` (when $RCLONE_SLEEP is set — so a signal has
@@ -28,8 +31,18 @@ use trawl_core::models::{Mapping, MappingStatus, RunProgress, SourceKind, Source
 const FAKE_RCLONE_SH: &str = r#"#!/bin/sh
 case "$1" in
   listremotes)
-    echo "gdrive:  drive"
+    if [ -n "${FAKE_CALLS:-}" ]; then echo "$*" >> "$FAKE_CALLS"; fi
+    echo "${FAKE_REMOTES-gdrive:  drive}"
     exit 0
+    ;;
+  config)
+    if [ -n "${FAKE_CALLS:-}" ]; then echo "$*" >> "$FAKE_CALLS"; fi
+    if [ -n "${FAKE_DUMP+x}" ]; then
+      printf '%s' "$FAKE_DUMP"
+    else
+      printf '%s\n' '{"gdrive":{"type":"drive","client_id":"id","token":"{\"access_token\":\"a\"}"}}'
+    fi
+    exit "${FAKE_DUMP_EXIT:-0}"
     ;;
 esac
 
@@ -46,6 +59,11 @@ if [ -n "${RCLONE_SLEEP:-}" ]; then
   exec sleep 30
 fi
 exit "${RCLONE_EXIT_CODE:-0}"
+"#;
+
+// The fake systemctl only records the argv it was called with.
+const FAKE_SYSTEMCTL_SH: &str = r#"#!/bin/sh
+echo "$*" >> "$FAKE_SYSTEMCTL_LOG"
 "#;
 
 // ─── Harness ──────────────────────────────────────────────────────────────
@@ -85,6 +103,8 @@ struct Harness {
     mappings_file: PathBuf,
     argsfile: PathBuf,
     pidfile: PathBuf,
+    calls: PathBuf,
+    systemctl_log: PathBuf,
 }
 
 impl Harness {
@@ -100,11 +120,13 @@ impl Harness {
         let bin = bin_dir.join("trawl-cli");
         fs::hard_link(env!("CARGO_BIN_EXE_trawl-cli"), &bin).unwrap();
 
-        let rclone_path = bin_dir.join("rclone");
-        fs::write(&rclone_path, FAKE_RCLONE_SH).unwrap();
-        let mut perms = fs::metadata(&rclone_path).unwrap().permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&rclone_path, perms).unwrap();
+        for (name, script) in [("rclone", FAKE_RCLONE_SH), ("systemctl", FAKE_SYSTEMCTL_SH)] {
+            let path = bin_dir.join(name);
+            fs::write(&path, script).unwrap();
+            let mut perms = fs::metadata(&path).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&path, perms).unwrap();
+        }
 
         let app_data_dir = data_home.join("com.trawl.app");
         fs::create_dir_all(&app_data_dir).unwrap();
@@ -112,6 +134,8 @@ impl Harness {
 
         let argsfile = root.join("rclone_args.txt");
         let pidfile = root.join("rclone_pid.txt");
+        let calls = root.join("rclone_calls.txt");
+        let systemctl_log = root.join("systemctl.log");
 
         Harness {
             root,
@@ -122,6 +146,8 @@ impl Harness {
             mappings_file,
             argsfile,
             pidfile,
+            calls,
+            systemctl_log,
         }
     }
 
@@ -141,7 +167,9 @@ impl Harness {
             .env("XDG_DATA_HOME", &self.data_home)
             .env("XDG_RUNTIME_DIR", &self.runtime_dir)
             .env("RCLONE_ARGSFILE", &self.argsfile)
-            .env("RCLONE_PIDFILE", &self.pidfile);
+            .env("RCLONE_PIDFILE", &self.pidfile)
+            .env("FAKE_CALLS", &self.calls)
+            .env("FAKE_SYSTEMCTL_LOG", &self.systemctl_log);
         cmd
     }
 }
@@ -614,4 +642,87 @@ fn rejects_unknown_and_unsafe_ids() {
             assert!(!run_dir.join(format!("{bad}.json")).exists());
         }
     }
+}
+
+// ─── `sync-due` and the Drive sign-in ────────────────────────────────────
+
+/// Every variable through which the environment can sign the "gdrive" remote in.
+const AUTH_ENV: [&str; 10] = [
+    "RCLONE_CONFIG_GDRIVE_TOKEN",
+    "RCLONE_CONFIG_GDRIVE_SERVICE_ACCOUNT_FILE",
+    "RCLONE_CONFIG_GDRIVE_SERVICE_ACCOUNT_CREDENTIALS",
+    "RCLONE_CONFIG_GDRIVE_ENV_AUTH",
+    "RCLONE_CONFIG_GDRIVE_CLIENT_CREDENTIALS",
+    "RCLONE_DRIVE_TOKEN",
+    "RCLONE_DRIVE_SERVICE_ACCOUNT_FILE",
+    "RCLONE_DRIVE_SERVICE_ACCOUNT_CREDENTIALS",
+    "RCLONE_DRIVE_ENV_AUTH",
+    "RCLONE_DRIVE_CLIENT_CREDENTIALS",
+];
+
+/// A "gdrive" section as an abandoned sign-in leaves it: no token.
+const ABANDONED_DUMP: &str =
+    r#"{"gdrive":{"type":"drive","scope":"drive.readonly","client_id":"id","client_secret":"s"}}"#;
+
+/// What `systemctl` is asked for when the Drive folder of [`sync_due`] starts.
+const STARTED_DUE: &str = "--user start --no-block trawl-sync@due.service\n";
+
+/// Runs `sync-due` over one due Drive folder with `env` set, and returns the
+/// `systemctl` calls it made. PATH is narrowed to the harness `bin`, so the
+/// real `systemctl` can't be reached.
+fn sync_due(h: &Harness, env: &[(&str, &str)]) -> String {
+    let mut mapping = test_mapping("due", &h.root.join("dest"));
+    mapping.auto_sync = true;
+    h.write_mappings(&[mapping]);
+
+    let mut cmd = h.command(&["sync-due"]);
+    cmd.env("PATH", h.root.join("bin"));
+    for name in AUTH_ENV {
+        cmd.env_remove(name);
+    }
+    cmd.envs(env.iter().copied());
+    let output = cmd.output().unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+
+    // No file means `systemctl` was never called.
+    fs::read_to_string(&h.systemctl_log).unwrap_or_default()
+}
+
+#[test]
+fn sync_due_skips_drive_when_sign_in_is_unfinished() {
+    let h = Harness::new("due_unfinished");
+    assert_eq!(sync_due(&h, &[("FAKE_DUMP", ABANDONED_DUMP)]), "");
+
+    // The picked remote is "work", so a variable for "gdrive" says nothing about it.
+    let h = Harness::new("due_unfinished_other_name");
+    let env = [
+        ("FAKE_REMOTES", "work: drive"),
+        ("FAKE_DUMP", r#"{"work":{"type":"drive","client_id":"id","client_secret":"s"}}"#),
+        ("RCLONE_CONFIG_GDRIVE_TOKEN", "x"),
+    ];
+    assert_eq!(sync_due(&h, &env), "");
+}
+
+#[test]
+fn sync_due_starts_drive_when_sign_in_cannot_be_judged() {
+    let cases: [(&str, &[(&str, &str)]); 4] = [
+        ("due_dump_fails", &[("FAKE_DUMP", ""), ("FAKE_DUMP_EXIT", "1")]),
+        ("due_dump_fails_with_output", &[("FAKE_DUMP", ABANDONED_DUMP), ("FAKE_DUMP_EXIT", "1")]),
+        ("due_no_section", &[("FAKE_DUMP", "{}")]),
+        ("due_env_sign_in", &[("FAKE_DUMP", ABANDONED_DUMP), ("RCLONE_DRIVE_TOKEN", "x")]),
+    ];
+    for (label, env) in cases {
+        let h = Harness::new(label);
+        assert_eq!(sync_due(&h, env), STARTED_DUE, "{label}");
+    }
+}
+
+#[test]
+fn sync_due_starts_drive_when_signed_in() {
+    let h = Harness::new("due_signed_in");
+    assert_eq!(sync_due(&h, &[]), STARTED_DUE);
+
+    let calls = fs::read_to_string(&h.calls).unwrap();
+    let dumps = calls.lines().filter(|l| *l == "config dump").count();
+    assert_eq!(dumps, 1, "rclone calls: {calls}");
 }
