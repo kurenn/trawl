@@ -26,6 +26,19 @@ jobs:
       # `npm run build` == `tsc && vite build` — typechecks and produces dist/.
       - run: npm run build
 
+  # Otherwise the release workflow is the first to run this script on Windows.
+  sidecar-windows:
+    name: rclone sidecar (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and verify rclone sidecar
+        shell: bash
+        run: |
+          command -v unzip || echo "unzip not on PATH: testing bsdtar fallback"
+          scripts/fetch-rclone.sh x86_64-pc-windows-msvc
+          src-tauri/binaries/rclone-x86_64-pc-windows-msvc.exe version
+
   backend:
     name: Backend (cargo test)
     runs-on: ubuntu-22.04
