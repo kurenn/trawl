@@ -1,0 +1,10 @@
+# unfinished-signin — 2026-12-24
+
+- **A listed remote is not a signed-in one** — `rclone config create` writes the section before Google answers. If stopped first, it leaves type but no token; a build with Trawl's own client also leaves scope, client_id and client_secret. `listremotes --long` still lists it as Drive, while listing a folder fails with "empty token found". Judge the section, not the listing.
+- **Abandoned repeat sign-in** — Starting sign-in again and abandoning it also erases the token that worked. This change does not fix that loss.
+- **Config dump has blind spots** — An environment value appears in `config dump` only for a key already in the section, and an environment-only remote appears in `listremotes` but not the dump. An encrypted config without its password makes both commands fail. A missing section proves nothing; a section without a usable token counts as unfinished only when it has no other sign-in setting and the environment supplies none. Also, `listremotes` keeps file order while the dump sorts by name.
+- **Non-UTF-8 paths** — Read environment variables that can hold paths with `var_os`: `var(..).ok()` turns a non-UTF-8 value into "unset".
+- **CLI test harness** — The fake rclone answers `config dump`, with `FAKE_DUMP`, `FAKE_DUMP_EXIT` and `FAKE_REMOTES` controlling the response and listing, because Drive checks read the dump. The `sync-due` tests narrow PATH to the harness `bin` so they cannot reach the real `systemctl`.
+- **SIGTERM tests** — The SIGTERM tests in `crates/trawl-cli/tests/cli.rs` start a `kill` program. A slim Rust container may lack it and fail both tests with "No such file or directory" on unchanged code; install procps there.
+- **Sign-in status** — Keep the sign-in step's status line mounted even when empty. The store clears the connection error while connecting, and a live region inserted together with its text may not be read out.
+- **Sim scenario** — `?signin=unfinished` starts with an unfinished sign-in; the first attempt fails and the second connects. Home shows the message only once a folder exists, so add a pCloud link first without reloading.
