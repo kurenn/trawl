@@ -78,3 +78,24 @@ its evidence so a later reader can check that it still holds.
 - **Scope:** `.github/workflows/release.yml`, install copy in README and `docs/index.html`.
 - **Evidence:** commit 9c8686e (#11), CHANGELOG 0.4.1.
 - **Status:** active
+
+## 2026-12-24 — Signed out only on positive evidence of an unfinished sign-in
+
+- **Decision:** When a Drive remote is picked, Trawl reports it as signed out
+  only if its readable config section shows no usable token or other sign-in
+  setting, or, in a build with Trawl's own client, a token with no `client_id`;
+  a usable token with a person's own `client_id` stays connected. An unreadable
+  config dump or an environment-supplied sign-in leaves the remote connected.
+  Nothing is checked with Google, so a revoked sign-in still counts. While
+  signed out, automatic checks and the tray's "Sync all now" skip Drive folders
+  but still copy pCloud folders. "Check now" and `trawl-cli sync` still try.
+- **Why:** A probe failure must not sign out someone whose setup works, while a
+  missing sign-in must not look like a working one.
+- **Scope:** `crates/trawl-core/src/rclone.rs` (`detect_connection`,
+  `remote_config`, `sign_in_reason`, `auth_env_set`), its app and CLI callers,
+  and `src-tauri/src/tray.rs`.
+- **Evidence:** An isolated reproduction with bundled rclone 1.75.1 listed a
+  tokenless section, but listing a folder failed with "empty token found";
+  `sync_due_skips_drive_when_sign_in_is_unfinished` fails with the updated
+  `cli.rs` on 6c35f04 and passes with the fix.
+- **Status:** active

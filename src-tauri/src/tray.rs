@@ -53,25 +53,25 @@ pub fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                 }
             }
             "sync_all" => {
-                // Skip entirely while disconnected (don't queue doomed runs).
+                // Drive folders wait while Drive is disconnected; pCloud never needs it.
                 let state = app.state::<AppState>();
                 let connected = state
                     .connection
                     .lock()
                     .map(|c| matches!(c.phase, crate::models::ConnectionPhase::Connected))
                     .unwrap_or(false);
-                if connected {
-                    // Fire a sync per enabled mapping. trigger_sync registers the
-                    // mapping and returns; the global semaphore caps how many
-                    // actually transfer at once, so this can't burst.
-                    let mappings = store::load_mappings(&state.mappings_file);
-                    for m in mappings.into_iter().filter(|m| m.enabled) {
-                        let app2 = app.clone();
-                        let id = m.id.clone();
-                        tauri::async_runtime::spawn(async move {
-                            let _ = crate::commands::trigger_sync(app2, id).await;
-                        });
-                    }
+                // Fire a sync per enabled mapping. trigger_sync registers the
+                // mapping and returns; the global semaphore caps how many
+                // actually transfer at once, so this can't burst.
+                let mappings = store::load_mappings(&state.mappings_file);
+                for m in mappings.into_iter().filter(|m| {
+                    m.enabled && (connected || m.source_provider != crate::models::SourceProvider::Gdrive)
+                }) {
+                    let app2 = app.clone();
+                    let id = m.id.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = crate::commands::trigger_sync(app2, id).await;
+                    });
                 }
             }
             "quit" => {

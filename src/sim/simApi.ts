@@ -181,16 +181,24 @@ class SimApi implements Api {
 
   // ---------- connection ----------
 
+  // Browser sim starts disconnected: use ?signin=unfinished to preview an unfinished sign-in.
+  private unfinishedSignIn = new URLSearchParams(location.search).get("signin") === "unfinished";
+  private signInAttempted = false;
+  private signInReason = "Google sign-in wasn't finished. Trawl can't copy from Drive until you sign in.";
+  private driveConnected = false;
+
   async detectConnection(): Promise<ConnectionState> {
     return this.driveConnected
       ? { phase: "connected", remote: "gdrive", error: null }
-      : { phase: "disconnected", remote: "gdrive", error: null };
+      : { phase: "disconnected", remote: "gdrive", error: this.unfinishedSignIn ? this.signInReason : null };
   }
-
-  private driveConnected = false;
 
   async connectDrive(): Promise<ConnectionState> {
     await delay(600);
+    if (this.unfinishedSignIn && !this.signInAttempted) {
+      this.signInAttempted = true;
+      return { phase: "disconnected", remote: "gdrive", error: this.signInReason };
+    }
     this.driveConnected = true;
     return { phase: "connected", remote: "gdrive", error: null };
   }

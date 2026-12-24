@@ -26,6 +26,7 @@ export default function Preview() {
 
   if (pv.phase === "signin") {
     const busy = connection.phase === "connecting";
+    const reason = connection.phase === "disconnected" ? connection.error : null;
     return (
       <main className="page" style={{ gap: 40 }}>
         <div className="row" style={{ background: "var(--field)", borderRadius: "var(--r)", border: 0, height: 60, padding: "0 20px" }}>
@@ -45,12 +46,16 @@ export default function Preview() {
           <div className="row">It never changes or deletes anything in your Drive</div>
           <div className="row">Your sign-in stays on this computer</div>
         </div>
-        {connection.error && <p className="err" role="alert">{connection.error}</p>}
-        <div style={wrap}>
-          <button type="button" className="btn p" disabled={busy} onClick={connect}>
-            {busy ? "Waiting for Google…" : "Continue with Google"}
-          </button>
-          <button type="button" className="btn" onClick={pv.cancel}>Not now</button>
+        {connection.phase === "error" && connection.error && <p className="err" role="alert">{connection.error}</p>}
+        <div style={col}>
+          {/* Keep the live region mounted: screen readers may miss text inserted with its node. */}
+          <p className="quiet" role="status" style={{ marginBottom: reason ? 20 : 0 }}>{reason}</p>
+          <div style={wrap}>
+            <button type="button" className="btn p" disabled={busy} onClick={connect}>
+              {busy ? "Waiting for Google…" : "Continue with Google"}
+            </button>
+            <button type="button" className="btn" onClick={pv.cancel}>Not now</button>
+          </div>
         </div>
         <p className="lbl" style={{ fontWeight: 400 }}>pCloud links never need this step.</p>
       </main>
