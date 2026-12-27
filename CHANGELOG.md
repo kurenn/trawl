@@ -4,6 +4,10 @@ All notable changes to Trawl are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the release
 workflow pulls the matching `## [version]` section into each GitHub Release.
 
+## [Unreleased]
+
+- **The Mac download is notarized too** — Apple had checked the app but not the `.dmg` it comes in, so macOS could warn you when you opened it. Now both are checked.
+
 ## [0.6.2]
 
 - **An unfinished Google sign-in no longer counts as signed in** — if you started signing in to Google Drive and didn't finish, Trawl acted as if you had, and your next Drive link failed with "Google authorization failed — reconnect". Now Trawl asks you to sign in, and automatic checks of your Drive folders wait until you do. "Check now" still tries.

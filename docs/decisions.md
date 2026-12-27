@@ -99,3 +99,16 @@ its evidence so a later reader can check that it still holds.
   `sync_due_skips_drive_when_sign_in_is_unfinished` fails with the updated
   `cli.rs` on 6c35f04 and passes with the fix.
 - **Status:** active
+
+## 2026-12-27 — Notarize the `.dmg`, not only the app
+
+- **Decision:** After Tauri builds and uploads, `release.yml` notarizes and
+  staples the `.dmg`, replaces the uploaded copy, then checks the app and the
+  `.dmg`. Publish a draft only if the whole run is green; otherwise delete it,
+  because files are uploaded before they are checked.
+- **Why:** Tauri notarizes the app but only signs the `.dmg` around it, and
+  Gatekeeper rejects that `.dmg` as "Unnotarized Developer ID".
+- **Scope:** `.github/workflows/release.yml`.
+- **Evidence:** `spctl` and `stapler` on the published v0.6.2 `.dmg`; the same
+  steps in kurenn/trove#22.
+- **Status:** active
